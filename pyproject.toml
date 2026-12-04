@@ -1,0 +1,37 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "coramatch"
+version = "0.1.0"
+description = "Fast, entity-aware product deduplication and cross-catalog matching (Rust core)."
+readme = "README.md"
+requires-python = ">=3.9"
+keywords = ["deduplication", "entity-matching", "minhash", "lsh", "aho-corasick", "e-commerce"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Topic :: Text Processing :: Indexing",
+    "Typing :: Typed",
+]
+
+[tool.maturin]
+bindings = "pyo3"
+python-source = "python"
+module-name = "coramatch._core"
+exclude = [
+    { path = "local/**", format = "sdist" },
+    { path = "*.csv", format = "sdist" },
+]
+
+[dependency-groups]
+dev = [
+    "maturin",
+    "numpy>=2.0.2",
+    "pytest",
+    "rapidfuzz",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

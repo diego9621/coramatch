@@ -1,0 +1,22 @@
+[package]
+name = "coramatch"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+# lto = false and strip = "none" work around a macOS dlopen error ("mis-aligned LINKEDIT") seen with some toolchains;
+# link-time optimisation gave no measurable speed-up on this workload.
+[profile.release]
+lto = false
+codegen-units = 16
+strip = "none"
+
+[dependencies]
+aho-corasick = "1.1.5"
+pyo3 = { version = "0.30.1", features = ["extension-module", "abi3-py39"] }
+rayon = "1.12.0"
+rustc-hash = "2.1.3"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }

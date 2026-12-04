@@ -16,6 +16,8 @@ The library contains no domain vocabulary. You supply the slots, so it works for
 
 ## Example
 
+![coramatch compared with rapidfuzz on seven title pairs](https://raw.githubusercontent.com/diego9621/coramatch/main/docs/vs_fuzzy.gif)
+
 Title pairs, the `rapidfuzz` score (`token_set_ratio`, 0 to 100) and what coramatch decides with a few slots configured (`python examples/vs_fuzzy.py` prints this table):
 
 | the two titles are | title A | title B | rapidfuzz | coramatch |

@@ -96,14 +96,20 @@ m.suggest_modifiers(items)  # words that turn a product into a different one (ac
 | `threshold` | `0.85` | minimum weighted Jaccard of the product names |
 | `num_perm` | `128` | MinHash length |
 | `bands` | derived | LSH bands; derived from `threshold` so that a pair at the threshold becomes a candidate with at least 97% probability. Pass an integer to override |
-| `idf` | `False` | down-weight tokens that occur in many titles |
+| `idf` | `False` | down-weight tokens that occur in many titles; helped on most real sets measured below, and shifts the best threshold lower |
 | `anchors` | none | `{"phrase": weight}` boosts for known high-signal phrases |
 
 The older `negative_anchors` / `noise_words` parameters (no slots) still work.
 
 ## Performance
 
-`benchmarks/bench_vs_rapidfuzz.py` builds a synthetic catalog with known duplicate groups: several listings per product, plus variants (colour, storage) and accessories (case, charger) that share brand and model with the product they belong to. It compares `deduplicate` (threshold 0.7, slots configured) with `rapidfuzz.process.cdist(..., scorer=fuzz.token_set_ratio, workers=-1)` at a score of 90 or more. Measured on a MacBook Air M3:
+All numbers below were measured on a MacBook Air and come from scripts in `benchmarks/`. Timings vary between runs of the same script (the rapidfuzz timings in particular), so read the speed-ups as orders of magnitude.
+
+### Speed and quality on a synthetic catalog
+
+`benchmarks/bench_vs_rapidfuzz.py` builds a catalog with known duplicate groups: several listings per product, plus variants (colour, storage) and accessories (case, charger) that share brand and model with the product they belong to. It compares `deduplicate` (threshold 0.7) with `rapidfuzz.process.cdist(..., scorer=fuzz.token_set_ratio, workers=-1)` at a score of 90 or more.
+
+With slots configured:
 
 | titles | coramatch | rapidfuzz | speed-up |
 |---|---|---|---|
@@ -113,9 +119,64 @@ The older `negative_anchors` / `noise_words` parameters (no slots) still work.
 | 100,000 | 0.25 s | not run | |
 | 500,000 | 2.0 s | not run | |
 
-rapidfuzz compares every pair, so its time grows quadratically and it was only run up to 10,000 titles. On the same data it reaches precision 0.54 and recall 0.66 with no configuration; coramatch, configured with the slots of this vocabulary, reaches 1.00 and 1.00. Small timings are rounded to 10 ms, so the speed-ups at 2,000 and 5,000 titles are approximate.
+Without any configuration (`--plain`):
 
-Read the quality numbers with care: the generator is clean and the slot configuration covers its whole vocabulary, so they show what a well-configured run can do, not accuracy on messy real catalogs. The speed numbers scale with cores (the Rust core releases the GIL).
+| titles | coramatch | rapidfuzz | speed-up | coramatch precision / recall | rapidfuzz precision / recall |
+|---|---|---|---|---|---|
+| 2,000 | 0.01 s | 0.70 s | ~70x | 0.87 / 0.30 | 0.54 / 0.66 |
+| 10,000 | 0.04 s | 16.3 s | ~400x | 0.85 / 0.30 | 0.54 / 0.67 |
+| 100,000 | 1.4 s | not run | | 0.54 / 0.31 | |
+| 500,000 | 43 s | not run | | 0.21 / 0.31 | |
+
+rapidfuzz compares every pair, so its time grows quadratically and it was only run up to 10,000 titles. With slots, coramatch reaches precision 1.00 and recall 1.00 on this data. Without them, precision drops as the catalog grows, because many products share brand and model and differ only in colour or accessory. On large catalogs, configure slots.
+
+The generator is clean and the slot configuration covers its whole vocabulary, so the quality numbers show what a well-configured run can do, not accuracy on messy catalogs.
+
+### Quality on labelled real data
+
+`benchmarks/eval_hf.py` evaluates the tools on the labelled pairs of public product-matching benchmarks (`RUC-DataLab/ER-dataset` on Hugging Face), with no slots configured. Best F1 over the thresholds tried (coramatch 0.2 to 0.9, rapidfuzz `token_set_ratio` 60 to 95):
+
+| dataset | coramatch | coramatch, `idf=True` | rapidfuzz |
+|---|---|---|---|
+| cameras | 0.648 | 0.642 | 0.467 |
+| computers | 0.643 | 0.662 | 0.463 |
+| shoes | 0.508 | 0.547 | 0.404 |
+| watches | 0.551 | 0.632 | 0.467 |
+| abt_buy | 0.466 | 0.539 | 0.434 |
+| walmart_amazon | 0.427 | 0.469 | 0.450 |
+
+With `idf=True` coramatch is ahead of rapidfuzz on all six sets (narrowly on Walmart-Amazon); without it, it is level on Abt-Buy and Walmart-Amazon. Caveats: the sets are small (about 1,000 labelled pairs each), the threshold of each tool was chosen on the same labels, rapidfuzz was only run with one scorer, and supervised matching models score far higher on these benchmarks (they need training data; coramatch does not).
+
+`benchmarks/eval_clusters.py` measures what `deduplicate` is meant for: all titles of a set, with a known product group per offer, and every pair inside a group counts as a match. Best F1 over the thresholds 0.3, 0.4, 0.5 and 0.7 (the threshold is in brackets):
+
+| dataset | titles / groups | coramatch | coramatch, `idf=True` | rapidfuzz (best of 80, 90) |
+|---|---|---|---|---|
+| PriceRunner (`lakritidis/product-matching`) | 32,311 / 13,233 | 0.072 (0.5) | 0.163 (0.5) | 0.056 (random 10,000 titles) |
+| WDC Products multi (`willcb/wdc-products-multi-80cc`) | 6,056 / 1,000 | 0.487 (0.4) | 0.509 (0.3) | 0.338 |
+
+Speed on these: coramatch takes 0.5 to 1.4 s for all 32,311 PriceRunner titles, while rapidfuzz needs about 20 s for a random 10,000 of them; on the 6,056 WDC titles it is 0.04 s against about 8 s. Quality on PriceRunner is low for every method, because its groups are single product models whose titles differ mostly in the model number; `idf=True` more than doubles coramatch's F1 there. `idf` lowers scores, so its best threshold is usually lower than without it. The best IDF threshold on WDC was the lowest one tried, so its optimum may be lower still. Thresholds were chosen on the same labels as the scores.
+
+### Choosing a threshold
+
+The default `threshold=0.85` is conservative: at 0.85 the F1 was 0.018 on PriceRunner and 0.055 on WDC multi, against 0.072 and 0.487 at their best thresholds. On all the sets above the best thresholds were between 0.2 and 0.6. Label a few hundred pairs of your own data, sweep the threshold, and try `idf=True`.
+
+### Slot mining
+
+`benchmarks/bench_suggest.py` runs `frequent_tokens` and `suggest_slots` on the synthetic catalog and checks the suggestions against the vocabulary the generator used:
+
+| titles | frequent_tokens | suggest_slots | colours found | category words found | suggested values in vocabulary |
+|---|---|---|---|---|---|
+| 10,000 | 0.04 s | 0.04 s | 8/8 | 12/14 | 23/23 |
+| 100,000 | 0.36 s | 0.68 s | 8/8 | 13/14 | 24/24 |
+| 500,000 | 1.8 s | 3.6 s | 8/8 | 14/14 | 25/25 |
+
+Brand and model tokens were never suggested as slot values. This is synthetic data; on real catalogs, review the suggestions before using them.
+
+On real data it needs enough titles: on the small labelled sets (about 1,000 to 2,000 titles) it found almost nothing, while on the 32,311 PriceRunner titles it found colours, appliance types, brands and translations (`schwarz`/`silber`). Used as they come, without aliases or policies, those slots changed F1 by less than 0.005, so the suggestions need a human to say which words are synonyms and which to ignore.
+
+### What the slots change
+
+`tests/test_vs_fuzzy.py` holds hand-picked cases: variants and accessories that a token-set score rates 80 or more but that are different products, aliases and noise that must not break a real match, and one known limit (the same product described with entirely different words is not matched). They illustrate the design; they are not a measurement.
 
 ## Limitations
 
@@ -131,7 +192,9 @@ Read the quality numbers with care: the generator is clean and the slot configur
 cargo test
 uv run maturin develop --release
 uv run pytest -q
-uv run python benchmarks/bench_vs_rapidfuzz.py     # speed and quality vs rapidfuzz
+uv run python benchmarks/bench_vs_rapidfuzz.py     # speed and quality vs rapidfuzz (--plain: no slots)
+uv run python benchmarks/eval_hf.py cameras watches # labelled public benchmarks (downloads from Hugging Face)
+uv run python benchmarks/bench_suggest.py          # speed and recovery of slot mining
 ```
 
 Set `CORAMATCH_PROFILE=1` to print the time spent in each phase of `deduplicate` (analysis, signatures, LSH insert, query and verify) and the number of LSH candidates to stderr.

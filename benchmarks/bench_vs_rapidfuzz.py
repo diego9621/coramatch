@@ -1,6 +1,8 @@
 """Speed and quality of coramatch vs rapidfuzz on a synthetic catalog with known duplicate groups.
 
-Usage: python benchmarks/bench_vs_rapidfuzz.py [max_rapidfuzz_n]
+Usage: python benchmarks/bench_vs_rapidfuzz.py [max_rapidfuzz_n] [--plain]
+
+--plain runs coramatch without slots (out of the box).
 """
 import random
 import sys
@@ -20,6 +22,9 @@ STORAGE = ["64gb", "128gb", "256gb", "512gb"]
 NOISE = ["new", "sale", "free shipping", "official"]
 SLOTS = {"category": CATEGORIES, "color": COLORS, "noise": NOISE}
 CONFIG = dict(slots=SLOTS, units={"storage": ["gb"]}, policies={"category": "require", "noise": "ignore"})
+
+
+PLAIN = "--plain" in sys.argv
 
 
 def make_catalog(n, seed=7):
@@ -58,7 +63,7 @@ def quality(i, j, groups):
 
 
 def run_coramatch(texts, threshold=0.7):
-    m = ProductMatcher(threshold=threshold, **CONFIG)
+    m = ProductMatcher(threshold=threshold, **({} if PLAIN else CONFIG))
     t = time.perf_counter()
     pairs = m.deduplicate([{"id": k, "title": x} for k, x in enumerate(texts)])
     dt = time.perf_counter() - t
@@ -73,7 +78,9 @@ def run_rapidfuzz(texts, threshold=90):
 
 
 if __name__ == "__main__":
-    max_rf = int(sys.argv[1]) if len(sys.argv) > 1 else 10_000
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    max_rf = int(args[0]) if args else 10_000
+    print('coramatch:', 'plain (no slots)' if PLAIN else 'with slots')
     print(f"{'titles':>8} {'tool':<10} {'time':>9} {'pairs':>9} {'precision':>10} {'recall':>7}")
     for n in (2_000, 5_000, 10_000, 100_000, 500_000):
         texts, groups = make_catalog(n)

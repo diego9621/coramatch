@@ -27,8 +27,11 @@ exclude = [
 
 [dependency-groups]
 dev = [
+    "huggingface-hub>=1.8.0",
     "maturin",
     "numpy>=2.0.2",
+    "pandas>=2.3.3",
+    "pyarrow>=21.0.0",
     "pytest",
     "rapidfuzz",
 ]

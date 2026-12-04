@@ -1,5 +1,9 @@
 # coramatch
 
+[![CI](https://github.com/diego9621/coramatch/actions/workflows/CI.yml/badge.svg)](https://github.com/diego9621/coramatch/actions/workflows/CI.yml)
+[![PyPI](https://img.shields.io/pypi/v/coramatch)](https://pypi.org/project/coramatch/)
+[![Python](https://img.shields.io/pypi/pyversions/coramatch)](https://pypi.org/project/coramatch/)
+
 Fast, entity-aware product deduplication and cross-catalog matching. Python API, multi-threaded Rust core.
 
 Fuzzy matchers such as `rapidfuzz` compare every title with every other title (O(N²)) and have no notion of *what* differs: a phone and a phone case, or `256GB` and `128GB`, look almost identical. coramatch fixes both:

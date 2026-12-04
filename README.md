@@ -14,6 +14,29 @@ Fuzzy matchers such as `rapidfuzz` compare every title with every other title (O
 
 The library contains no domain vocabulary. You supply the slots, so it works for phones, cars, furniture or anything else with noisy titles.
 
+## Example
+
+Title pairs, the `rapidfuzz` score (`token_set_ratio`, 0 to 100) and what coramatch decides with a few slots configured (`python examples/vs_fuzzy.py` prints this table):
+
+| the two titles are | title A | title B | rapidfuzz | coramatch |
+|---|---|---|---|---|
+| different products | Kavo12 Phone Black 128GB | Kavo12 Phone Black 256GB | 92 | no match |
+| different products | Kavo12 Phone Black 128GB | Kavo12 Phone White 128GB | 86 | no match |
+| different products | Kavo12 Black Phone | Kavo12 Black Case | 83 | no match |
+| different products | Kavo12 Phone Black Charger | Kavo12 Phone Black | 100 | no match |
+| the same product | Kavo12 Smartphone Black 128GB | Kavo12 Mobile Black 128 GB | 76 | match |
+| the same product | Kavo12 Phone Black 128GB NEW Free Shipping | Black Kavo12 Phone 128gb | 86 | match |
+| the same product | Kavo12 Phone Black 128GB | Black Kavo 12 128 GB Mobile Handset | 64 | no match |
+
+The last row is a known limit: the same product described in entirely different words is not matched. These are hand-picked cases that illustrate the design; the measurements are in [Performance](#performance).
+
+## Why
+
+- **Plain fuzzy matching cannot tell variants apart.** A phone and its case, or 128GB and 256GB, differ in one word and score as near-duplicates.
+- **All-pairs comparison does not scale.** Comparing every title with every other one grows quadratically; coramatch only compares likely pairs.
+- **It needs no training data.** You give it word lists and units instead of labels, and it can suggest candidate lists from your catalog for you to confirm.
+- **It is a fast first pass, not a final judge.** Models trained on labelled pairs are far more accurate on public benchmarks. Use coramatch to shrink a large catalog to candidate duplicates, then review them or hand them to a stronger matcher.
+
 ## Install
 
 ```bash

@@ -103,17 +103,17 @@ The older `negative_anchors` / `noise_words` parameters (no slots) still work.
 
 ## Performance
 
-`benchmarks/bench_vs_rapidfuzz.py` builds a synthetic catalog with known duplicate groups: several listings per product, plus variants (colour, storage) and accessories (case, charger) that share brand and model with the product they belong to. It compares `deduplicate` (threshold 0.7, slots configured) with `rapidfuzz.process.cdist(..., scorer=fuzz.token_set_ratio, workers=-1)` at a score of 90 or more. Measured on a 2 vCPU cloud machine:
+`benchmarks/bench_vs_rapidfuzz.py` builds a synthetic catalog with known duplicate groups: several listings per product, plus variants (colour, storage) and accessories (case, charger) that share brand and model with the product they belong to. It compares `deduplicate` (threshold 0.7, slots configured) with `rapidfuzz.process.cdist(..., scorer=fuzz.token_set_ratio, workers=-1)` at a score of 90 or more. Measured on a MacBook Air M3:
 
 | titles | coramatch | rapidfuzz | speed-up |
 |---|---|---|---|
-| 2,000 | 0.01 s | 1.33 s | ~100x |
-| 5,000 | 0.03 s | 6.34 s | ~200x |
-| 10,000 | 0.06 s | 25.6 s | ~400x |
-| 100,000 | 1.2 s | not run | |
-| 500,000 | 9.0 s | not run | |
+| 2,000 | 0.01 s | 0.31 s | ~30x |
+| 5,000 | 0.01 s | 1.85 s | ~100x+ |
+| 10,000 | 0.03 s | 7.23 s | ~240x |
+| 100,000 | 0.25 s | not run | |
+| 500,000 | 2.0 s | not run | |
 
-rapidfuzz compares every pair, so its time grows quadratically and it was only run up to 10,000 titles. On the same data it reaches precision 0.54 and recall 0.66 with no configuration; coramatch, configured with the slots of this vocabulary, reaches 1.00 and 1.00.
+rapidfuzz compares every pair, so its time grows quadratically and it was only run up to 10,000 titles. On the same data it reaches precision 0.54 and recall 0.66 with no configuration; coramatch, configured with the slots of this vocabulary, reaches 1.00 and 1.00. Small timings are rounded to 10 ms, so the speed-ups at 2,000 and 5,000 titles are approximate.
 
 Read the quality numbers with care: the generator is clean and the slot configuration covers its whole vocabulary, so they show what a well-configured run can do, not accuracy on messy real catalogs. The speed numbers scale with cores (the Rust core releases the GIL).
 
